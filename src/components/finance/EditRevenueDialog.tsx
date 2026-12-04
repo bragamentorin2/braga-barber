@@ -124,17 +124,21 @@ export function EditRevenueDialog({ revenue }: { revenue: Revenue }) {
       finalDesc = `${finalDesc} - ${clientCustomName.trim()}`;
     }
 
-    await updateRevenue(revenue.id, {
-      amount: numAmount,
-      description: finalDesc,
-      date: date || undefined,
-      itemId: finalItemId,
-      itemType: finalItemType,
-      quantity,
-    });
+    try {
+      await updateRevenue(revenue.id, {
+        amount: numAmount,
+        description: finalDesc,
+        date: date || undefined,
+        itemId: finalItemId,
+        itemType: finalItemType,
+        quantity,
+      });
 
-    toast.success('Receita atualizada com sucesso!');
-    setOpen(false);
+      toast.success('Receita atualizada com sucesso!');
+      setOpen(false);
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao atualizar receita no Supabase.');
+    }
   };
 
 

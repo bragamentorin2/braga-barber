@@ -61,22 +61,34 @@ export function Financial() {
 
   const handleDeleteRevenue = async (id: string) => {
     if (window.confirm('Tem certeza que deseja excluir esta receita?')) {
-      await deleteRevenue(id);
-      toast.success('Receita excluída com sucesso!');
+      try {
+        await deleteRevenue(id);
+        toast.success('Receita excluída com sucesso!');
+      } catch (err: any) {
+        toast.error(err?.message || 'Erro ao excluir receita no Supabase.');
+      }
     }
   };
 
   const handleDeleteExpense = async (id: string) => {
     if (id.startsWith('temp-prov-')) {
       if (window.confirm('Tem certeza que deseja excluir esta provisão para este mês? O efeito será apenas neste mês.')) {
-        await deleteExpense(id);
-        toast.success('Provisão excluída para este mês com sucesso!');
+        try {
+          await deleteExpense(id);
+          toast.success('Provisão excluída para este mês com sucesso!');
+        } catch (err: any) {
+          toast.error(err?.message || 'Erro ao excluir provisão no Supabase.');
+        }
       }
       return;
     }
     if (window.confirm('Tem certeza que deseja excluir esta despesa?')) {
-      await deleteExpense(id);
-      toast.success('Despesa excluída com sucesso!');
+      try {
+        await deleteExpense(id);
+        toast.success('Despesa excluída com sucesso!');
+      } catch (err: any) {
+        toast.error(err?.message || 'Erro ao excluir despesa no Supabase.');
+      }
     }
   };
 
@@ -211,11 +223,10 @@ export function Financial() {
           <div className="flex items-center gap-1.5 p-1 bg-muted/40 rounded-xl border border-border self-start sm:self-auto">
             <button
               onClick={() => setViewMode('monthly')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-                viewMode === 'monthly'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${viewMode === 'monthly'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+                }`}
             >
               <Calendar className="w-3.5 h-3.5" />
               Visão Mensal
@@ -223,11 +234,10 @@ export function Financial() {
 
             <button
               onClick={() => setViewMode('weekly')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-                viewMode === 'weekly'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${viewMode === 'weekly'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+                }`}
             >
               <CalendarDays className="w-3.5 h-3.5" />
               Visão Semanal

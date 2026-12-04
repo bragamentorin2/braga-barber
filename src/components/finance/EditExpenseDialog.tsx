@@ -80,24 +80,28 @@ export function EditExpenseDialog({ expense }: { expense: Expense }) {
       return;
     }
     setSaving(true);
-    
-    if (isPL && monthId !== expense.monthId) {
-      // Usuário mudou o mês da provisão de PL
-      const match = expense.id.match(/^temp-pl-(.+)-(\d{4}-\d{2})$/);
-      const provId = match ? match[1] : expense.id;
-      await shiftPLProvision(provId, expense.monthId, monthId, numAmount, description);
-    } else {
-      await updateExpense(expense.id, {
-        category,
-        description: description || undefined,
-        amount: numAmount,
-        date: date || undefined,
-      });
+    try {
+      if (isPL && monthId !== expense.monthId) {
+        // Usuário mudou o mês da provisão de PL
+        const match = expense.id.match(/^temp-pl-(.+)-(\d{4}-\d{2})$/);
+        const provId = match ? match[1] : expense.id;
+        await shiftPLProvision(provId, expense.monthId, monthId, numAmount, description);
+      } else {
+        await updateExpense(expense.id, {
+          category,
+          description: description || undefined,
+          amount: numAmount,
+          date: date || undefined,
+        });
+      }
+
+      setOpen(false);
+      toast.success(isProv ? "Provisão deste mês atualizada com sucesso!" : "Despesa atualizada com sucesso!");
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao atualizar despesa no Supabase.");
+    } finally {
+      setSaving(false);
     }
-    
-    setSaving(false);
-    setOpen(false);
-    toast.success(isProv ? "Provisão deste mês atualizada com sucesso!" : "Despesa atualizada com sucesso!");
   };
 
   const handleOpen = (v: boolean) => {
@@ -157,21 +161,21 @@ export function EditExpenseDialog({ expense }: { expense: Expense }) {
             <div className="space-y-1">
               <Label>Mês de Retirada</Label>
               <div className="flex items-center justify-between border border-border/50 rounded-md p-1 bg-background/50">
-                <Button 
-                  type="button" 
-                  variant="ghost" 
-                  size="icon" 
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
                   className="h-8 w-8"
-                  onClick={handlePrevMonth} 
+                  onClick={handlePrevMonth}
                   disabled={!canGoPrev()}
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <span className="font-medium text-sm">{formatMonthDisplay(monthId)}</span>
-                <Button 
-                  type="button" 
-                  variant="ghost" 
-                  size="icon" 
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
                   className="h-8 w-8"
                   onClick={handleNextMonth}
                 >

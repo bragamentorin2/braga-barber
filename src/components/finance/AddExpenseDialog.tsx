@@ -114,22 +114,27 @@ export function AddExpenseDialog({
       return;
     }
     setSaving(true);
-    await addExpense({
-      monthId,
-      category,
-      description: description.trim() || undefined,
-      amount: numAmount,
-      date,
-    });
+    try {
+      await addExpense({
+        monthId,
+        category,
+        description: description.trim() || undefined,
+        amount: numAmount,
+        date,
+      });
 
-    if (zero && provInfo) {
-      await zeroProvisionForMonth(provInfo.provision.id, monthId);
-      toast.success("Despesa lançada e provisão zerada para este mês!");
-    } else {
-      toast.success("Despesa registrada com sucesso!");
+      if (zero && provInfo) {
+        await zeroProvisionForMonth(provInfo.provision.id, monthId);
+        toast.success("Despesa lançada e provisão zerada para este mês!");
+      } else {
+        toast.success("Despesa registrada com sucesso!");
+      }
+      handleClose();
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao registrar despesa no Supabase.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
-    handleClose();
   };
 
   return (

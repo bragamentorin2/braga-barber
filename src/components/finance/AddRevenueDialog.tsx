@@ -100,7 +100,7 @@ export function AddRevenueDialog({
     setDate(computeInitialDate());
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numAmount = parseFloat(amountStr.replace(',', '.')) || 0;
     const numTax = parseFloat(taxStr.replace(',', '.')) || 0;
@@ -145,20 +145,24 @@ export function AddRevenueDialog({
       finalDesc = `${finalDesc} - ${clientCustomName.trim()}`;
     }
 
-    addRevenue({
-      monthId,
-      clientId: finalClientId,
-      amount: numAmount,
-      tax: numTax,
-      description: finalDesc,
-      date,
-      itemType: mode === 'daily' ? 'daily_batch' : mode === 'product' ? 'product' : 'service',
-      quantity,
-    });
+    try {
+      await addRevenue({
+        monthId,
+        clientId: finalClientId,
+        amount: numAmount,
+        tax: numTax,
+        description: finalDesc,
+        date,
+        itemType: mode === 'daily' ? 'daily_batch' : mode === 'product' ? 'product' : 'service',
+        quantity,
+      });
 
-    toast.success('Receita lançada com sucesso!');
-    resetForm();
-    setOpen(false);
+      toast.success('Receita lançada com sucesso!');
+      resetForm();
+      setOpen(false);
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao lançar receita no Supabase.');
+    }
   };
 
   const sortedClients = [...(clients || [])].sort((a, b) => (a.name || '').localeCompare(b.name || ''));

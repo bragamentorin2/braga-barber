@@ -179,21 +179,24 @@ export function useSupabaseFinance() {
       }
     });
 
-    // Merge resiliente com provisões salvas localmente
+    // Quando Supabase está configurado e respondeu sem erro, ele é a fonte de verdade.
+    // Só recorremos ao localStorage em modo offline ou em falha de leitura.
     const provStorageKey = `braga_mentoring_expense_provisions_${user?.id || 'demo'}`;
-    const localProvsRaw = localStorage.getItem(provStorageKey);
-    if (localProvsRaw) {
-      try {
-        const localProvs = JSON.parse(localProvsRaw);
-        if (Array.isArray(localProvs)) {
-          localProvs.forEach((lp: any) => {
-            if (!validExpenseProvisions.some(vp => vp.id === lp.id || (vp.category === lp.category && vp.startMonthId === lp.startMonthId && vp.description === lp.description))) {
-              validExpenseProvisions.push(lp);
-            }
-          });
+    if (!isSupabaseConfigured || provisionsRes.error) {
+      const localProvsRaw = localStorage.getItem(provStorageKey);
+      if (localProvsRaw) {
+        try {
+          const localProvs = JSON.parse(localProvsRaw);
+          if (Array.isArray(localProvs)) {
+            localProvs.forEach((lp: any) => {
+              if (!validExpenseProvisions.some(vp => vp.id === lp.id || (vp.category === lp.category && vp.startMonthId === lp.startMonthId && vp.description === lp.description))) {
+                validExpenseProvisions.push(lp);
+              }
+            });
+          }
+        } catch (e) {
+          console.error('Erro ao ler provisões locais:', e);
         }
-      } catch (e) {
-        console.error('Erro ao ler provisões locais:', e);
       }
     }
 
@@ -492,30 +495,49 @@ export function useSupabaseFinance() {
       })
       .select()
       .single();
-    if (data && !error) {
-      setRevenues(prev => [...prev, {
-        id: data.id,
-        monthId: data.month_id,
-        clientId: data.client_id,
-        amount: data.amount,
-        tax: data.tax,
-        description: data.description || undefined,
-        date: data.date || `${revenue.monthId}-01`,
-        itemType: data.item_type || undefined,
-        quantity: data.quantity ?? 1,
-      }]);
-      loadData();
+    if (error || !data) {
+      console.error('[Finance] Erro ao salvar receita no Supabase:', error);
+      throw new Error(error?.message || 'Não foi possível salvar a receita no Supabase.');
     }
+    setRevenues(prev => [...prev, {
+      id: data.id,
+      monthId: data.month_id,
+      clientId: data.client_id,
+      amount: data.amount,
+      tax: data.tax,
+      description: data.description || undefined,
+      date: data.date || `${revenue.monthId}-01`,
+      itemType: data.item_type || undefined,
+      quantity: data.quantity ?? 1,
+    }]);
+    loadData();
   };
 
   const deleteRevenue = async (id: string) => {
+    if (id.startsWith('temp-')) {
+      throw new Error('Esta receita é gerada automaticamente pelo contrato do cliente. Edite o valor ou o contrato do cliente.');
+    }
     if (isSupabaseConfigured) {
-      await supabase.from('revenues').delete().eq('id', id);
+      const { data, error } = await supabase
+        .from('revenues')
+        .delete()
+        .eq('id', id)
+        .select('id');
+      if (error) {
+        console.error('[Finance] Erro ao excluir receita no Supabase:', error);
+        throw new Error(error.message || 'Não foi possível excluir a receita no Supabase.');
+      }
+      if (!data || data.length === 0) {
+        throw new Error('A exclusão da receita não foi confirmada pelo Supabase (verifique permissões ou sessão).');
+      }
     }
     setRevenues(prev => prev.filter(r => r.id !== id));
   };
 
   const updateRevenue = async (id: string, data: Partial<Revenue>) => {
+    if (id.startsWith('temp-')) {
+      throw new Error('Esta receita é gerada automaticamente pelo contrato do cliente.');
+    }
     if (isSupabaseConfigured) {
       const updatePayload: any = {};
       if (data.amount !== undefined) updatePayload.amount = data.amount;
@@ -525,7 +547,18 @@ export function useSupabaseFinance() {
       if (data.itemType !== undefined) updatePayload.item_type = data.itemType || null;
       if (data.itemId !== undefined) updatePayload.item_id = data.itemId || null;
       if (data.quantity !== undefined) updatePayload.quantity = data.quantity ?? 1;
-      await supabase.from('revenues').update(updatePayload).eq('id', id);
+      const { data: updated, error } = await supabase
+        .from('revenues')
+        .update(updatePayload)
+        .eq('id', id)
+        .select('id');
+      if (error) {
+        console.error('[Finance] Erro ao atualizar receita no Supabase:', error);
+        throw new Error(error.message || 'Não foi possível atualizar a receita no Supabase.');
+      }
+      if (!updated || updated.length === 0) {
+        throw new Error('A atualização da receita não foi confirmada pelo Supabase (verifique permissões ou sessão).');
+      }
     }
     setRevenues(prev => prev.map(r => r.id === id ? { ...r, ...data } : r));
   };
@@ -560,28 +593,19 @@ export function useSupabaseFinance() {
       })
       .select()
       .single();
-    if (data && !error) {
-      setExpenses(prev => [...prev, {
-        id: data.id,
-        monthId: data.month_id,
-        category: data.category,
-        description: data.description,
-        amount: data.amount,
-        date: data.date || `${expense.monthId}-01`,
-      }]);
-      loadData();
-    } else {
-      // Fallback local se erro
-      const newExp: Expense = {
-        id: `exp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        monthId: expense.monthId,
-        category: expense.category,
-        description: expense.description,
-        amount: expense.amount,
-        date: expense.date || `${expense.monthId}-01`,
-      };
-      setExpenses(prev => [...prev, newExp]);
+    if (error || !data) {
+      console.error('[Finance] Erro ao salvar despesa no Supabase:', error);
+      throw new Error(error?.message || 'Não foi possível salvar a despesa no Supabase.');
     }
+    setExpenses(prev => [...prev, {
+      id: data.id,
+      monthId: data.month_id,
+      category: data.category,
+      description: data.description,
+      amount: data.amount,
+      date: data.date || `${expense.monthId}-01`,
+    }]);
+    loadData();
   };
 
   const deleteExpense = async (id: string) => {
@@ -595,8 +619,23 @@ export function useSupabaseFinance() {
       }
     }
 
+    if (id.startsWith('temp-')) {
+      throw new Error('Este lançamento é calculado automaticamente e não pode ser excluído diretamente.');
+    }
+
     if (isSupabaseConfigured) {
-      await supabase.from('expenses').delete().eq('id', id);
+      const { data, error } = await supabase
+        .from('expenses')
+        .delete()
+        .eq('id', id)
+        .select('id');
+      if (error) {
+        console.error('[Finance] Erro ao excluir despesa no Supabase:', error);
+        throw new Error(error.message || 'Não foi possível excluir a despesa no Supabase.');
+      }
+      if (!data || data.length === 0) {
+        throw new Error('A exclusão da despesa não foi confirmada pelo Supabase (verifique permissões ou sessão).');
+      }
     }
     setExpenses(prev => prev.filter(e => e.id !== id));
   };
@@ -664,7 +703,18 @@ export function useSupabaseFinance() {
       if (updates.category !== undefined) payload.category = updates.category;
       if (updates.description !== undefined) payload.description = updates.description;
       if (updates.date !== undefined) payload.date = updates.date || null;
-      await supabase.from('expenses').update(payload).eq('id', id);
+      const { data: updated, error } = await supabase
+        .from('expenses')
+        .update(payload)
+        .eq('id', id)
+        .select('id');
+      if (error) {
+        console.error('[Finance] Erro ao atualizar despesa no Supabase:', error);
+        throw new Error(error.message || 'Não foi possível atualizar a despesa no Supabase.');
+      }
+      if (!updated || updated.length === 0) {
+        throw new Error('A atualização da despesa não foi confirmada pelo Supabase (verifique permissões ou sessão).');
+      }
     }
     setExpenses(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
   };
@@ -764,10 +814,19 @@ export function useSupabaseFinance() {
   };
 
   const deleteExpenseProvision = async (id: string) => {
-    try {
-      await supabase.from('expense_provisions').delete().eq('id', id);
-    } catch (e) {
-      console.warn('[Finance] Erro ao excluir provisão no Supabase:', e);
+    if (isSupabaseConfigured && !id.startsWith('prov-')) {
+      const { data, error } = await supabase
+        .from('expense_provisions')
+        .delete()
+        .eq('id', id)
+        .select('id');
+      if (error) {
+        console.error('[Finance] Erro ao excluir provisão no Supabase:', error);
+        throw new Error(error.message || 'Não foi possível excluir a provisão no Supabase.');
+      }
+      if (!data || data.length === 0) {
+        throw new Error('A exclusão da provisão não foi confirmada pelo Supabase.');
+      }
     }
 
     setExpenseProvisions(prev => {
@@ -956,26 +1015,36 @@ export function useSupabaseFinance() {
     const existing = provisionOverrides.find(o => o.provisionId === provisionId && o.monthId === monthId);
     let record: any = null;
 
-    if (existing) {
-      const { data, error } = await supabase
-        .from('provision_overrides')
-        .update({ is_zeroed: true })
-        .eq('id', existing.id)
-        .select()
-        .maybeSingle();
-      if (!error && data) record = data;
-    } else {
-      const { data, error } = await supabase
-        .from('provision_overrides')
-        .insert({
-          user_id: user.id,
-          provision_id: provisionId,
-          month_id: monthId,
-          is_zeroed: true,
-        })
-        .select()
-        .maybeSingle();
-      if (!error && data) record = data;
+    if (isSupabaseConfigured) {
+      if (existing) {
+        const { data, error } = await supabase
+          .from('provision_overrides')
+          .update({ is_zeroed: true })
+          .eq('id', existing.id)
+          .select()
+          .maybeSingle();
+        if (error || !data) {
+          console.error('[Finance] Erro ao atualizar override de provisão no Supabase:', error);
+          throw new Error(error?.message || 'Não foi possível zerar a provisão neste mês no Supabase.');
+        }
+        record = data;
+      } else {
+        const { data, error } = await supabase
+          .from('provision_overrides')
+          .insert({
+            user_id: user.id,
+            provision_id: provisionId,
+            month_id: monthId,
+            is_zeroed: true,
+          })
+          .select()
+          .maybeSingle();
+        if (error || !data) {
+          console.error('[Finance] Erro ao inserir override de provisão no Supabase:', error);
+          throw new Error(error?.message || 'Não foi possível zerar a provisão neste mês no Supabase.');
+        }
+        record = data;
+      }
     }
 
     setProvisionOverrides(prev => {
